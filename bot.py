@@ -14,10 +14,18 @@ manager = TaskManager()
 class AddStateGroup(StatesGroup):
     waiting_for_title = State()
     waiting_for_deadline = State()
+
+class DoneStateGroup(StatesGroup):
+    waiting_for_index = State()
+
+class DeleteStateGroup(StatesGroup):
+    waiting_for_index = State()
+
 main_kb = ReplyKeyboardMarkup(
     keyboard=[
         [KeyboardButton(text='/list'), KeyboardButton(text='/add')],
         [KeyboardButton(text='/done'), KeyboardButton(text='/delete')],
+        [KeyboardButton(text = '/cancel')]
     ],
     resize_keyboard = True
 )
@@ -25,6 +33,15 @@ main_kb = ReplyKeyboardMarkup(
 @dp.message(Command('start'))
 async def cmd_start(message:Message):
     await message.answer('Привет, я бот ежедневник', reply_markup=main_kb)
+
+@dp.message(Command('cancel'))
+async def cmd_cancel(message:Message, state: FSMContext):
+    current_state = await state.get_state()
+    if current_state is None:
+        await message.answer('Нечего отменять')
+        return
+    await state.clear()
+    await message.answer('Действие отменено')
 
 @dp.message(Command('list'))
 async def cmd_list(message:Message):
@@ -39,46 +56,65 @@ async def cmd_list(message:Message):
     await message.answer(text)
 
 @dp.message(Command('done'))
-async def cmd_done(message: Message, command: CommandObject):
-    if not command.args:
-        await message.answer('Напиши номер задачи: /done 1')
-        return
-    if not command.args.isdigit():
-        await message.answer('Нужно указать число')
-        return
-    index = int(command.args)
-    if manager.mark_done(index):
-        await message.answer(f'Задача {index} выполнена')
-    else: 
-        await message.answer(f'Задачи с таким номером нет')
+async def cmd_done(message: Message, state: FSMContext):
+    if manager.tasks:
+        await message.answer("Введите номер задачи")
+        await state.set_state(DoneStateGroup.waiting_for_index)
+    else:
+        await message.answer('Задач пока что нету')
+        await state.clear()
+
+@dp.message(DoneStateGroup.waiting_for_index)
+async def process_done_index(message: Message, state: FSMContext):
+    if message.text and message.text.isdigit():
+        data = int(message.text)
+        if 1<=data<=len(manager.tasks):
+            manager.mark_done(data)
+            await message.answer(f'Задача {manager.tasks[data-1]} выполнена!')
+            await state.clear()
+            return
+    await message.answer('Задачи с таким номером нет. Попробуй ещё раз:')
 
 @dp.message(Command('delete'))
-async def cmd_delete(message: Message, command: CommandObject):
-    if not command.args:
-        await message.answer('Напиши номер задачи: /delete 1')
-        return
-    if not command.args.isdigit():
-        await message.answer('Нужно указать число')
-        return
-    index = int(command.args)
-    if manager.delete_task(index):
-        await message.answer(f'Задача {index} удалена')
+async def cmd_delete(message: Message, state: FSMContext):
+    if manager.tasks:
+        await message.answer('Введите номер задачи')
+        await state.set_state(DeleteStateGroup.waiting_for_index)
     else:
-        await message.answer('Задачи с таким номером нет')
+        await message.answer('Задач пока что нету')
+        await state.clear()
+
+@dp.message(DeleteStateGroup.waiting_for_index)
+async def process_delete_index(message: Message, state: FSMContext):
+    if message.text and message.text.isdigit():
+        data = int(message.text)
+        if 1<=data<=len(manager.tasks):
+            delete_task = manager.tasks[data-1]
+            manager.delete_task(data)
+            await message.answer(f'Задача {delete_task} удалена')
+            await state.clear()
+            return
+    await message.answer('Задачи с таким номером нет. Попробуй ещё раз:')
 
 @dp.message(Command('add'))
-async def start_add(message: Message, state: FSMContext):
+async def cmd_add(message: Message, state: FSMContext):
     await message.answer('Напиши название задачи')
     await state.set_state(AddStateGroup.waiting_for_title)
 
 @dp.message(AddStateGroup.waiting_for_title)
 async def process_title(message: Message, state: FSMContext):
+    if not message.text:
+        await message.answer('Отправьте дедлайн текстом пж')
+        return
     await state.update_data(title = message.text)
     await message.answer('Теперь укажите дедлайн')
     await state.set_state(AddStateGroup.waiting_for_deadline)
 
 @dp.message(AddStateGroup.waiting_for_deadline)
 async def process_deadline(message:Message, state: FSMContext):
+    if not message.text:
+        await message.answer('Отправьте дедлайн текстом пж')
+        return
     data = await state.get_data()
     title = data['title']
     deadline = message.text
