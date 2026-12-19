@@ -3,7 +3,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.filters import Command, CommandObject
 from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton 
 from config import BOT_TOKEN
-from tasks import TaskManager
+from tasks import TaskManager, parse_deadline
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
@@ -50,7 +50,8 @@ async def cmd_list(message:Message):
         await message.answer('Задач пока нет')
         return
     lines = []
-    for i,task in enumerate(manager.tasks, start = 1):
+    tasks_sorted = sorted(manager.tasks,key= lambda x: x.deadline)
+    for i,task in enumerate(tasks_sorted, start = 1):
         lines.append(f'{i}. {task}')
     text = '\n'.join(lines)
     await message.answer(text)
@@ -115,13 +116,16 @@ async def process_deadline(message:Message, state: FSMContext):
     if not message.text:
         await message.answer('Отправьте дедлайн текстом пж')
         return
+    parsed_deadline = parse_deadline(message.text)
+    if parsed_deadline is None:
+        await message.answer('Не понял дату. Напиши например: сегодня, завтра, 20.12 или 20.12.2026')
+        return
     data = await state.get_data()
     title = data['title']
-    deadline = message.text
 
-    manager.add_task(title,deadline)
+    manager.add_task(title,parsed_deadline)
     await state.clear()
-    await message.answer(f'Задача {title} (срок: {deadline}) добавлена!')
+    await message.answer(f'Задача {title} (срок: {parsed_deadline}) добавлена!')
 
 async def main():
     await dp.start_polling(bot)

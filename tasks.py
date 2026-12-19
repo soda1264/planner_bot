@@ -1,4 +1,5 @@
 import json
+from datetime import date, datetime, timedelta
 
 class Task:
     def __init__ (self, title:str, deadline: str, done: bool = False):
@@ -41,3 +42,23 @@ class TaskManager:
             self.save_to_file('tasks.json')
             return True
         return False
+
+def parse_deadline(text:str):
+    user_input = text.lower().strip()
+    if user_input == 'сегодня':
+        return date.today().isoformat()
+    if user_input == 'завтра':
+        return (date.today() + timedelta(days=1)).isoformat()
+    if user_input == 'послезавтра':
+        return (date.today()+timedelta(days=2)).isoformat()
+    try:
+        dt = datetime.strptime(user_input,'%d.%m')
+        return dt.replace(year=date.today().year).date().isoformat()
+    except ValueError:
+        pass
+    try:
+        dt = datetime.strptime(user_input, '%d.%m.%Y')
+        return dt.date().isoformat()
+    except ValueError:
+        pass
+    return None
